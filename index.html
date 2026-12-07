@@ -6,7 +6,7 @@
     <title>個人作品集入口網站 | Polka Dot Portfolio</title>
     <style>
         /* ==========================================
-           1. 全局變數與粉白點點背景設定
+1. 全局變數與粉白點點背景設定
            ========================================== */
         :root {
             --bg-color: #fff0f5;
@@ -72,7 +72,7 @@
         }
 
         /* ==========================================
-           2. 中央大頭貼與個人資訊
+2. 中央大頭貼與個人資訊
            ========================================== */
         .profile-section {
             text-align: center;
@@ -132,7 +132,7 @@
         }
 
         /* ==========================================
-           3. 16 個按鈕網格排版 (CSS Grid)
+3. 16 個按鈕網格排版 (CSS Grid)
            ========================================== */
         .grid-container {
             display: grid;
@@ -251,7 +251,7 @@
         }
 
         /* ==========================================
-           4. 響應式佈局 (Responsive Design)
+4. 響應式佈局 (Responsive Design)
            ========================================== */
         @media (max-width: 880px) {
             .grid-container {
@@ -334,12 +334,13 @@
                 <span class="title">Week 6 - 二選一投票機</span>
             </a>
 
-            <!-- 未解鎖按鈕 (Week 7 - 16) -->
-            <div class="card locked" onclick="triggerLockedFeedback(this)">
-                <span class="lock-icon">🔒</span>
+            <!-- 已解鎖按鈕 7 -->
+            <a href="w7/index.html" class="card unlocked">
                 <span class="week-badge">Week 07</span>
-            </div>
+                <span class="title">Week 7 - 美食打卡</span>
+            </a>
 
+            <!-- 未解鎖按鈕 (Week 8 - 16) -->
             <div class="card locked" onclick="triggerLockedFeedback(this)">
                 <span class="lock-icon">🔒</span>
                 <span class="week-badge">Week 08</span>
