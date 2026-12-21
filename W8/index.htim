@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>限時猜MV - 多人默契派對遊戲</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Font Awesome 圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- 載入 Google Fonts: Noto Sans TC 與 Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        neon: {
+                            bg: '#090914',
+                            card: '#131326',
+                            purple: '#a855f7',
+                            pink: '#ec4899',
+                            cyan: '#06b6d4',
+                            green: '#10b981',
+                            amber: '#f59e0b',
+                        }
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 0.8s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'glow': 'glow 1.5s ease-in-out infinite alternate',
+                    },
+                    keyframes: {
+                        glow: {
+                            '0%': { boxShadow: '0 0 15px rgba(16, 185, 129, 0.5), 0 0 30px rgba(16, 185, 129, 0.3)' },
+                            '100%': { boxShadow: '0 0 25px rgba(16, 185, 129, 0.9), 0 0 50px rgba(16, 185, 129, 0.6)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #090914;
+            background-image: 
+                radial-gradient(circle at 15% 20%, rgba(168, 85, 247, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(6, 182, 212, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 50% 50%, rgba(236, 72, 153, 0.08) 0%, transparent 60%);
+            background-attachment: fixed;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        /* 霓虹玻璃擬態卡片 */
+        .glass-panel {
+            background: rgba(19, 19, 38, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+        }
+
+        /* 正確答案全網頁同步亮燈特效 */
+        .option-correct-lit {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.35), rgba(5, 150, 105, 0.55)) !important;
+            border-color: #10b981 !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 25px rgba(16, 185, 129, 0.75), inset 0 0 15px rgba(16, 185, 129, 0.4) !important;
+            transform: scale(1.02);
+            z-index: 10;
+        }
+
+        .option-wrong-dim {
+            background: rgba(239, 68, 68, 0.15) !important;
+            border-color: rgba(239, 68, 68, 0.4) !important;
+            opacity: 0.6;
+        }
+
+        .option-selected {
+            border-color: #06b6d4 !important;
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.5);
+            background: rgba(6, 182, 212, 0.2);
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #090914; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a855f7; }
+
+        /* 倒數條動畫 */
+        .timer-bar-transition {
+            transition: width 0.1s linear;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部導覽與狀態列 (在隱藏房主模式下會極簡化) -->
+    <header id="top-bar" class="sticky top-0 z-40 glass-panel border-b border-white/10 px-4 py-3 flex items-center justify-between transition-all duration-300">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 via-pink-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-purple-500/30">
+                <i class="fa-solid fa-music text-white text-sm"></i>
+            </div>
+            <div>
+                <h1 class="font-black text-base sm:text-lg tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-purple-300 via-pink-300 to-cyan-300 leading-tight">
+                    限時猜MV
+                </h1>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                    <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="conn-text">連線初始化中...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 房間資訊與功能按鈕 -->
+        <div id="header-room-info" class="hidden items-center gap-2 sm:gap-3">
+            <button onclick="copyRoomCode()" title="點擊複製房號" class="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1.5 rounded-xl transition cursor-pointer">
+                <span class="text-xs text-slate-300 hidden sm:inline">房號</span>
+                <span id="header-room-code" class="font-mono font-black text-cyan-300 tracking-widest text-sm sm:text-base">----</span>
+                <i class="fa-regular fa-copy text-xs text-slate-300"></i>
+            </button>
+
+            <!-- 房主專屬：隱藏房主面板 / 觀眾模式開關 -->
+            <button id="btn-toggle-projector" onclick="toggleProjectorMode()" class="hidden items-center gap-1.5 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white text-xs sm:text-sm font-bold px-3 py-1.5 rounded-xl shadow-lg shadow-purple-500/30 transition cursor-pointer">
+                <i class="fa-solid fa-eye-slash"></i>
+                <span class="hidden sm:inline">隱藏房主面板</span>
+            </button>
+
+            <button onclick="leaveRoom()" title="離開房間" class="bg-slate-800/80 hover:bg-red-500/20 hover:text-red-300 border border-white/10 text-slate-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm transition cursor-pointer">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span class="hidden md:inline ml-1">離開</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 隱藏房主模式下的浮動還原按鈕 (縮小隱藏在右下角，避免劇透) -->
+    <button id="btn-restore-host" onclick="toggleProjectorMode()" title="顯示房主控制面板 (快捷鍵 H)" class="hidden fixed bottom-4 right-4 z-50 bg-slate-900/60 hover:bg-purple-600/90 text-white/50 hover:text-white border border-white/10 px-3 py-2 rounded-full text-xs backdrop-blur-md transition-all shadow-lg cursor-pointer">
+        <i class="fa-solid fa-sliders"></i> <span class="ml-1 hidden sm:inline">後台</span>
+    </button>
+
+    <!-- 自訂 Toast 訊息通知區 -->
+    <div id="toast-container" class="fixed top-16 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-xs w-full"></div>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-6 flex flex-col">
+
+        <!-- ======================= 1. 首頁：大廳入口 ======================= -->
+        <section id="view-landing" class="flex-1 flex flex-col items-center justify-center py-6 sm:py-12 relative">
+            <div class="text-center mb-8 sm:mb-10 max-w-2xl px-2">
+                <span class="inline-block px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-purple-300 text-xs font-bold tracking-wider mb-3">
+                    <i class="fa-solid fa-bolt mr-1"></i> 多人即時同步 • 5秒極限搶答
+                </span>
+                <!-- 連點標題 3 次可觸發隱藏房主視窗 -->
+                <h2 id="landing-secret-title" onclick="handleSecretTitleClick()" class="text-3xl sm:text-5xl font-black tracking-tight mb-3 bg-clip-text text-transparent bg-gradient-to-r from-white via-purple-200 to-cyan-200 select-none cursor-default">
+                    限時猜 MV 派對
+                </h2>
+                <p class="text-slate-400 text-sm sm:text-base">
+                    輸入房號與組別即可加入挑戰！按下選項的瞬間，全場同步亮燈揭曉！
+                </p>
+            </div>
+
+            <!-- 預設只顯示一般玩家的「加入房間」表單 -->
+            <div class="w-full max-w-md">
+                <div class="glass-panel rounded-3xl p-6 sm:p-8 border-cyan-500/30 hover:border-cyan-400/60 transition shadow-2xl">
+                    <div class="flex items-center gap-3 mb-5">
+                        <div class="w-12 h-12 rounded-2xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-cyan-300 text-xl">
+                            <i class="fa-solid fa-users"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-xl font-bold text-white">加入房間（玩家 / 分組）</h3>
+                            <p class="text-xs text-slate-400">輸入 4 碼房號與組別即可連線參與</p>
+                        </div>
+                    </div>
+
+                    <form onsubmit="joinRoomAsPlayer(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">房間代碼 (4碼)</label>
+                            <input id="join-room-code" type="text" required maxlength="6" placeholder="例如：8824" class="w-full bg-slate-900/80 border border-white/15 focus:border-cyan-400 rounded-xl px-4 py-2.5 text-white font-mono text-lg tracking-widest uppercase outline-none transition">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 mb-1">你的暱稱</label>
+                                <input id="join-nickname" type="text" required maxlength="12" placeholder="輸入名字" class="w-full bg-slate-900/80 border border-white/15 focus:border-cyan-400 rounded-xl px-4 py-2.5 text-white text-sm outline-none transition">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 mb-1">選擇 / 輸入分組</label>
+                                <input id="join-team" list="team-presets" type="text" required maxlength="10" value="A組" placeholder="例如：A組、紅隊" class="w-full bg-slate-900/80 border border-white/15 focus:border-cyan-400 rounded-xl px-4 py-2.5 text-white text-sm outline-none transition">
+                                <datalist id="team-presets">
+                                    <option value="A組"></option>
+                                    <option value="B組"></option>
+                                    <option value="C組"></option>
+                                    <option value="D組"></option>
+                                    <option value="紅隊"></option>
+                                    <option value="藍隊"></option>
+                                </datalist>
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full py-3.5 mt-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-base shadow-lg shadow-cyan-500/30 transition transform active:scale-95 cursor-pointer flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-gamepad"></i> 進入房間大廳
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 極低調的隱藏房主入口（頁面最右下角，提升層級確保一定按得到，點擊直接進入房主模式） -->
+            <button id="btn-secret-host" type="button" onclick="window.createRoomAsHost && window.createRoomAsHost()" title="點擊直接進入房主模式 (或按 Shift+H / 連點標題3次)" class="fixed bottom-5 right-5 z-[9999] w-12 h-12 rounded-full bg-white/15 hover:bg-purple-600/90 text-white/60 hover:text-white border border-white/25 hover:border-purple-400/60 flex items-center justify-center transition-all duration-300 cursor-pointer shadow-xl pointer-events-auto">
+                <i class="fa-solid fa-lock text-base pointer-events-none"></i>
+            </button>
+        </section>
+
+        <!-- 隱藏觸發：房主驗證 / 建立新房間小視窗 (保留備用，預設不彈出) -->
+        <div id="host-entry-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+            <div class="glass-panel rounded-3xl p-6 w-full max-w-sm border border-purple-500/40 shadow-2xl relative">
+                <button onclick="closeHostModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-11 h-11 rounded-2xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center text-purple-300 text-xl">
+                        <i class="fa-solid fa-crown"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-white">房主模式入口</h3>
+                        <p class="text-[11px] text-slate-400">建立新房間或重連既有房間</p>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <button onclick="createRoomFromModal()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-purple-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold text-sm shadow-lg shadow-purple-600/30 transition transform active:scale-95 cursor-pointer flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus-circle"></i> 建立新房間（自動產生4碼）
+                    </button>
+
+                    <div class="relative flex py-1 items-center">
+                        <div class="flex-grow border-t border-white/10"></div>
+                        <span class="flex-shrink mx-3 text-[11px] text-slate-400">或以房主身分重連</span>
+                        <div class="flex-grow border-t border-white/10"></div>
+                    </div>
+
+                    <form onsubmit="reconnectRoomAsHost(event)" class="flex gap-2">
+                        <input id="host-reconnect-code" type="text" required maxlength="6" placeholder="輸入房號" class="flex-1 bg-slate-900/80 border border-white/15 focus:border-purple-400 rounded-xl px-3 py-2 text-white font-mono text-sm tracking-widest uppercase outline-none">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-purple-600 text-white font-bold text-xs border border-white/10 transition cursor-pointer">
+                            進入
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================= 2. 遊戲與控制主畫面 ======================= -->
+        <section id="view-room" class="hidden flex-1 flex-col gap-5">
+
+            <!-- 頂部狀態橫幅：倒數計時與全場狀態 -->
+            <div id="game-stage" class="glass-panel rounded-3xl p-4 sm:p-6 border border-white/15 relative overflow-hidden">
+                <!-- 狀態列 -->
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span id="status-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-700 text-slate-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-hourglass-start"></i> 等候房主出題
+                        </span>
+                        <span id="q-counter" class="text-xs text-slate-400 font-mono">第 0 / 0 題</span>
+                    </div>
+
+                    <!-- 5秒倒數大數字 -->
+                    <div id="timer-display-wrap" class="hidden items-center gap-2 bg-slate-900/90 border border-pink-500/40 px-4 py-1.5 rounded-2xl">
+                        <i class="fa-solid fa-stopwatch text-pink-400 animate-pulse"></i>
+                        <span id="timer-number" class="font-mono font-black text-2xl sm:text-3xl text-pink-400 leading-none">5.0</span>
+                        <span class="text-xs text-slate-400">秒</span>
+                    </div>
+                </div>
+
+                <!-- 5秒視覺化倒數計時條 -->
+                <div id="timer-bar-bg" class="hidden w-full h-3 bg-slate-900 rounded-full overflow-hidden mb-5 border border-white/10">
+                    <div id="timer-bar-fill" class="h-full bg-gradient-to-r from-cyan-400 via-purple-500 to-pink-500 timer-bar-transition" style="width: 100%;"></div>
+                </div>
+
+                <!-- 題目展示區 (投影大螢幕核心區域) -->
+                <div id="question-display-area" class="flex flex-col items-center">
+                    <!-- 等候狀態畫面 -->
+                    <div id="waiting-placeholder" class="py-10 text-center w-full">
+                        <div class="w-20 h-20 mx-auto rounded-full bg-purple-500/15 border border-purple-400/30 flex items-center justify-center text-purple-300 text-3xl mb-4">
+                            <i class="fa-solid fa-headphones"></i>
+                        </div>
+                        <h3 class="text-xl sm:text-2xl font-bold text-white mb-2">準備好迎接挑戰了嗎？</h3>
+                        <p class="text-slate-400 text-sm mb-4">當房主按下「開始出題」後，所有人的畫面將同步顯示題目並倒數 5 秒！</p>
+                        <div class="inline-flex items-center gap-2 bg-slate-900/70 px-4 py-2 rounded-2xl border border-white/10 text-xs text-cyan-300">
+                            <span>目前在線人數：</span>
+                            <span id="lobby-player-count" class="font-bold text-white text-sm">0</span>
+                        </div>
+                    </div>
+
+                    <!-- 進行中 / 揭曉中的題目內容 -->
+                    <div id="active-question-content" class="hidden w-full">
+                        <h2 id="display-q-title" class="text-xl sm:text-2xl md:text-3xl font-black text-center text-white mb-4 leading-snug">
+                            這首 MV 是誰的經典作品？
+                        </h2>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center mb-6">
+                            <!-- 題目圖片區 -->
+                            <div class="lg:col-span-7 flex flex-col items-center justify-center">
+                                <div class="relative w-full max-w-2xl aspect-video rounded-2xl overflow-hidden bg-slate-950 border border-white/15 shadow-2xl">
+                                    <img id="display-q-img" src="" alt="題目MV截圖" class="w-full h-full object-contain" onerror="this.src='https://placehold.co/800x450/131326/a855f7?text=MV+%E5%9C%96%E7%89%87%E9%A0%90%E8%A6%BD';">
+                                </div>
+                            </div>
+
+                            <!-- 音樂播放器區 -->
+                            <div class="lg:col-span-5 flex flex-col justify-center gap-4">
+                                <div class="bg-slate-900/80 border border-white/10 rounded-2xl p-4 sm:p-5 text-center">
+                                    <div class="flex items-center justify-center gap-2 text-cyan-300 text-sm font-bold mb-3">
+                                        <i class="fa-solid fa-compact-disc fa-spin"></i>
+                                        <span>音樂片段播放器</span>
+                                    </div>
+                                    <audio id="game-audio" controls class="w-full h-10 outline-none"></audio>
+                                    <p id="audio-hint-text" class="text-[11px] text-slate-400 mt-2">
+                                        若瀏覽器阻擋自動播放，請手動點擊播放鍵
+                                    </p>
+                                </div>
+
+                                <!-- 房主快捷控制 (非隱藏模式下顯示) -->
+                                <div id="stage-host-controls" class="hidden flex-wrap gap-2 justify-center">
+                                    <button onclick="hostRevealNow()" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-sm transition cursor-pointer">
+                                        <i class="fa-solid fa-lightbulb mr-1"></i> 立即亮燈揭曉
+                                    </button>
+                                    <button onclick="hostNextQuestion()" class="flex-1 py-2.5 px-4 rounded-xl bg-purple-600/90 hover:bg-purple-500 text-white font-bold text-sm transition cursor-pointer">
+                                        <i class="fa-solid fa-forward-step mr-1"></i> 下一題
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- A / B / C / D 四個選項 (全網頁同步亮燈核心區) -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 w-full" id="options-grid">
+                            <!-- 由 JS 動態產生或更新 -->
+                        </div>
+
+                        <!-- 揭曉後的統計摘要 -->
+                        <div id="reveal-summary-box" class="hidden mt-5 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 text-center">
+                            <p class="text-emerald-300 font-bold text-sm sm:text-base" id="reveal-summary-text">
+                                正確答案已全場同步亮燈！
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================= 房主專屬後台區 (隱藏房主面板時整塊隱藏) ======================= -->
+            <div id="host-dashboard" class="hidden grid-cols-1 lg:grid-cols-12 gap-5">
+                
+                <!-- 左側：新增 / 編輯題目表單 -->
+                <div class="lg:col-span-5 glass-panel rounded-3xl p-5 border-purple-500/25">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-lg text-white flex items-center gap-2">
+                            <i class="fa-solid fa-pen-to-square text-purple-400"></i>
+                            <span id="form-mode-title">新增題目</span>
+                        </h3>
+                        <button onclick="resetQuestionForm()" class="text-xs text-slate-400 hover:text-white transition cursor-pointer">
+                            <i class="fa-solid fa-rotate-left"></i> 清空重填
+                        </button>
+                    </div>
+
+                    <form onsubmit="saveQuestionForm(event)" class="space-y-3">
+                        <input type="hidden" id="edit-q-id">
+
+                        <div>
+                            <label class="block text-xs text-slate-300 mb-1">題目標題 / 提示 (可選)</label>
+                            <input id="q-title" type="text" placeholder="例如：猜猜這是哪一首神曲的MV？" class="w-full bg-slate-900/90 border border-white/15 focus:border-purple-400 rounded-xl px-3 py-2 text-sm text-white outline-none">
+                        </div>
+
+                        <!-- 圖片設定：網址或本機上傳 -->
+                        <div class="bg-slate-900/50 p-3 rounded-xl border border-white/10 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <label class="text-xs font-semibold text-cyan-300"><i class="fa-regular fa-image mr-1"></i> MV 圖片 / 截圖</label>
+                                <label class="text-[11px] bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 px-2.5 py-1 rounded-lg cursor-pointer transition">
+                                    <i class="fa-solid fa-upload mr-1"></i> 上傳圖片
+                                    <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+                                </label>
+                            </div>
+                            <input id="q-img-url" type="text" placeholder="貼上圖片網址，或點右上角上傳本機圖片" class="w-full bg-slate-950 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white outline-none">
+                            <img id="q-img-preview" src="" class="hidden h-24 rounded-lg object-cover border border-white/15">
+                        </div>
+
+                        <!-- 音樂片段設定：網址或本機上傳 -->
+                        <div class="bg-slate-900/50 p-3 rounded-xl border border-white/10 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <label class="text-xs font-semibold text-pink-300"><i class="fa-solid fa-music mr-1"></i> 音樂片段 (MP3/WAV)</label>
+                                <label class="text-[11px] bg-pink-500/20 hover:bg-pink-500/30 text-pink-200 px-2.5 py-1 rounded-lg cursor-pointer transition">
+                                    <i class="fa-solid fa-upload mr-1"></i> 上傳音訊
+                                    <input type="file" accept="audio/*" class="hidden" onchange="handleAudioUpload(event)">
+                                </label>
+                            </div>
+                            <input id="q-audio-url" type="text" placeholder="貼上 MP3 網址，或上傳短音訊檔 (建議 700KB 內)" class="w-full bg-slate-950 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white outline-none">
+                            <audio id="q-audio-preview" controls class="hidden w-full h-8"></audio>
+                        </div>
+
+                        <!-- 4 個選項與正確答案 -->
+                        <div class="space-y-2 pt-1">
+                            <label class="block text-xs font-semibold text-slate-300">選項設定 (點選圓圈設為正確答案)</label>
+                            <div class="flex items-center gap-2">
+                                <input type="radio" name="correctOpt" value="0" checked class="accent-emerald-500 w-4 h-4 cursor-pointer">
+                                <span class="text-xs font-bold text-purple-300 w-4">A</span>
+                                <input id="q-opt-0" type="text" required placeholder="選項 A" class="flex-1 bg-slate-900/90 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white outline-none">
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="radio" name="correctOpt" value="1" class="accent-emerald-500 w-4 h-4 cursor-pointer">
+                                <span class="text-xs font-bold text-purple-300 w-4">B</span>
+                                <input id="q-opt-1" type="text" required placeholder="選項 B" class="flex-1 bg-slate-900/90 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white outline-none">
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="radio" name="correctOpt" value="2" class="accent-emerald-500 w-4 h-4 cursor-pointer">
+                                <span class="text-xs font-bold text-purple-300 w-4">C</span>
+                                <input id="q-opt-2" type="text" required placeholder="選項 C" class="flex-1 bg-slate-900/90 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white outline-none">
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="radio" name="correctOpt" value="3" class="accent-emerald-500 w-4 h-4 cursor-pointer">
+                                <span class="text-xs font-bold text-purple-300 w-4">D</span>
+                                <input id="q-opt-3" type="text" required placeholder="選項 D" class="flex-1 bg-slate-900/90 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white outline-none">
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-500 hover:to-cyan-500 text-white font-bold text-sm transition cursor-pointer">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i> 儲存題目到清單
+                        </button>
+                    </form>
+                </div>
+
+                <!-- 右側：多列題目管理清單 -->
+                <div class="lg:col-span-7 glass-panel rounded-3xl p-5 flex flex-col border-cyan-500/25">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <h3 class="font-bold text-lg text-white flex items-center gap-2">
+                            <i class="fa-solid fa-list-ol text-cyan-400"></i> 題目清單管理
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <button onclick="resetAllScores()" class="text-xs bg-slate-800 hover:bg-red-500/20 hover:text-red-300 border border-white/10 px-3 py-1.5 rounded-lg transition cursor-pointer">
+                                <i class="fa-solid fa-trash-can mr-1"></i> 重置計分
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="question-list-container" class="flex-1 space-y-2.5 overflow-y-auto max-h-[430px] pr-1">
+                        <!-- 動態產生多列題目 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================= 下方：即時排行榜與分組默契統計 ======================= -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- 分組總分 -->
+                <div class="lg:col-span-5 glass-panel rounded-3xl p-5">
+                    <h3 class="font-bold text-base text-white mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-people-group text-pink-400"></i> 分組總分與默契
+                    </h3>
+                    <div id="team-stats-list" class="space-y-2.5">
+                        <p class="text-xs text-slate-500">尚無分組資料</p>
+                    </div>
+                </div>
+
+                <!-- 個人在線排行榜 -->
+                <div class="lg:col-span-7 glass-panel rounded-3xl p-5">
+                    <h3 class="font-bold text-base text-white mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-trophy text-amber-400"></i> 玩家排行榜與在線名單
+                    </h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs sm:text-sm">
+                            <thead>
+                                <tr class="text-slate-400 border-b border-white/10">
+                                    <th class="pb-2 font-medium">#</th>
+                                    <th class="pb-2 font-medium">暱稱</th>
+                                    <th class="pb-2 font-medium">分組</th>
+                                    <th class="pb-2 font-medium">本題狀態</th>
+                                    <th class="pb-2 font-medium text-right">得分</th>
+                                </tr>
+                            </thead>
+                            <tbody id="player-leaderboard-body" class="divide-y divide-white/5">
+                                <!-- 動態產生 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- Firebase SDK 與遊戲核心邏輯 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, 
+            collection, addDoc, onSnapshot, getDocs 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 全域變數初始化
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'mv-guess-party-app';
+        let app = null;
+        let auth = null;
+        let db = null;
+        let isLocalFallback = false;
+
+        try {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+            } else {
+                isLocalFallback = true;
+            }
+        } catch (e) {
+            console.warn("Firebase config unavailable, switching to local demo mode:", e);
+            isLocalFallback = true;
+        }
+
+        // 應用程式狀態
+        let currentUser = null;
+        let currentRoomCode = null;
+        let isHost = false;
+        let isProjectorMode = false;
+        let playerProfile = { nickname: '', team: '' };
+
+        let roomState = null;
+        let questionsList = [];
+        let playersList = [];
+        let timerInterval = null;
+        let lastPlayedQuestionId = null;
+        let hasScoredThisRound = false;
+
+        // 監聽解除器
+        let unsubRoom = null;
+        let unsubQuestions = null;
+        let unsubPlayers = null;
+
+        // 預設示範題目
+        const DEMO_QUESTIONS = [
+            {
+                title: "【示範題 1】霓虹夜色下最經典的抒情神曲 MV？",
+                imageUrl: "https://placehold.co/800x450/1e1b4b/38bdf8?text=MV+%E7%A4%BA%E7%AF%84%E5%9C%96+1%0A(%E6%88%BF%E4%B8%BB%E5%8F%AF%E8%87%AA%E8%A8%82%E6%9B%B4%E6%8F%9B)",
+                audioUrl: "",
+                options: ["周杰倫 - 晴天", "五月天 - 突然好想你", "林俊傑 - 江南", "鄧紫棋 - 光年之外"],
+                correctIndex: 0,
+                order: 0
+            },
+            {
+                title: "【示範題 2】哪一首快節奏派對神曲會讓全場一起跳起來？",
+                imageUrl: "https://placehold.co/800x450/4c1d95/f472b6?text=MV+%E7%A4%BA%E7%AF%84%E5%9C%96+2%0A(%E9%99%90%E6%99%82+5+%E7%A7%92%E6%90%B6%E7%AD%94)",
+                audioUrl: "",
+                options: ["告五人 - 披星戴月的想你", "八三夭 - 想見你想見你想見你", "謝金燕 - 姐姐", "蔡依林 - 玫瑰少年"],
+                correctIndex: 2,
+                order: 1
+            }
+        ];
+
+        // 初始化 Auth (遵守 RULE 3: 先完成登入再存取 Firestore)
+        async function initAuth() {
+            if (isLocalFallback || !auth) {
+                currentUser = { uid: 'local-host-' + Date.now() };
+                setConnStatus(true, "本機單機測試模式");
+                return;
+            }
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+                setConnStatus(true, "已連線至派對伺服器");
+            } catch (err) {
+                console.error("Auth error:", err);
+                currentUser = { uid: 'local-host-' + Date.now() };
+                isLocalFallback = true;
+                setConnStatus(true, "已切換為本機模式");
+                showToast("雲端連線異常，已自動切換為本機房主模式", "info");
+            }
+        }
+        initAuth();
+
+        // 更新連線狀態燈
+        function setConnStatus(online, text) {
+            const dot = document.getElementById('conn-dot');
+            const label = document.getElementById('conn-text');
+            if (online) {
+                dot.className = "w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
+            } else {
+                dot.className = "w-2 h-2 rounded-full bg-red-500 animate-ping";
+            }
+            label.textContent = text;
+        }
+
+        // Toast 訊息提示
+        window.showToast = function(msg, type = "info") {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const el = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600/90 border-emerald-400/50 text-white',
+                error: 'bg-red-600/90 border-red-400/50 text-white',
+                info: 'bg-slate-800/95 border-purple-400/40 text-slate-100'
+            };
+            el.className = `px-4 py-2.5 rounded-xl border shadow-lg text-xs sm:text-sm font-bold backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        };
+
+        // 產生 4 碼隨機房號
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 4; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        // 複製房號到剪貼簿
+        window.copyRoomCode = function() {
+            if (!currentRoomCode) return;
+            const temp = document.createElement('textarea');
+            temp.value = currentRoomCode;
+            document.body.appendChild(temp);
+            temp.select();
+            try {
+                document.execCommand('copy');
+                showToast(`已複製房號：${currentRoomCode}`, "success");
+            } catch (e) {
+                showToast("複製失敗，請手動選取", "error");
+            }
+            document.body.removeChild(temp);
+        };
+
+        // 切換隱藏房主面板 / 投影模式
+        window.toggleProjectorMode = function() {
+            if (!isHost) return;
+            isProjectorMode = !isProjectorMode;
+            const dashboard = document.getElementById('host-dashboard');
+            const topBar = document.getElementById('top-bar');
+            const restoreBtn = document.getElementById('btn-restore-host');
+            const stageHostCtrl = document.getElementById('stage-host-controls');
+
+            if (isProjectorMode) {
+                dashboard.classList.add('hidden');
+                dashboard.classList.remove('grid');
+                topBar.classList.add('hidden');
+                restoreBtn.classList.remove('hidden');
+                stageHostCtrl.classList.add('hidden');
+                showToast("已隱藏房主面板（按 H 或點右下角按鈕可還原）", "info");
+            } else {
+                dashboard.classList.remove('hidden');
+                dashboard.classList.add('grid');
+                topBar.classList.remove('hidden');
+                restoreBtn.classList.add('hidden');
+                renderGameStage();
+            }
+        };
+
+        // 快捷鍵：大廳時按 Shift+H / Ctrl+Shift+H 直接進入房主模式；房主模式中按 H 切換投影模式
+        window.addEventListener('keydown', (e) => {
+            const tag = document.activeElement.tagName.toLowerCase();
+            if (tag === 'input' || tag === 'textarea') return;
+
+            if (!currentRoomCode && e.shiftKey && (e.key === 'H' || e.key === 'h')) {
+                e.preventDefault();
+                createRoomAsHost();
+            } else if (isHost && (e.key === 'h' || e.key === 'H')) {
+                toggleProjectorMode();
+            }
+        });
+
+        // 連點主標題 3 次直接進入房主模式
+        let titleClickCount = 0;
+        let titleClickTimer = null;
+        window.handleSecretTitleClick = function() {
+            titleClickCount++;
+            clearTimeout(titleClickTimer);
+            if (titleClickCount >= 3) {
+                titleClickCount = 0;
+                createRoomAsHost();
+            } else {
+                titleClickTimer = setTimeout(() => { titleClickCount = 0; }, 800);
+            }
+        };
+
+        window.openHostModal = function() {
+            document.getElementById('host-entry-modal').classList.remove('hidden');
+        };
+
+        window.closeHostModal = function() {
+            document.getElementById('host-entry-modal').classList.add('hidden');
+        };
+
+        window.createRoomFromModal = async function() {
+            closeHostModal();
+            await createRoomAsHost();
+        };
+
+        // 房主輸入既有房號重連
+        window.reconnectRoomAsHost = async function(e) {
+            e.preventDefault();
+            if (!currentUser) return showToast("請稍候，正在連線中...", "info");
+            const code = document.getElementById('host-reconnect-code').value.trim().toUpperCase();
+            if (!code) return;
+            try {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+                const snap = await getDoc(roomRef);
+                if (!snap.exists()) {
+                    return showToast(`找不到房號「${code}」`, "error");
+                }
+                currentRoomCode = code;
+                isHost = true;
+                closeHostModal();
+                enterRoomView();
+                showToast(`已以房主身分重連房間 ${code}`, "success");
+            } catch (err) {
+                console.error(err);
+                showToast("重連失敗，請稍後再試", "error");
+            }
+        };
+
+        // ======================== 房主建立新房間 ========================
+        window.createRoomAsHost = async function() {
+            const code = generateRoomCode();
+            if (isLocalFallback || !db || !currentUser) {
+                currentRoomCode = code;
+                isHost = true;
+                questionsList = DEMO_QUESTIONS.map((dq, i) => ({ ...dq, id: 'demo-' + i }));
+                roomState = {
+                    roomCode: code,
+                    status: 'waiting',
+                    currentQuestionId: null,
+                    roundStartTime: 0,
+                    revealedBy: null
+                };
+                enterRoomView();
+                renderQuestionList();
+                renderGameStage();
+                showToast(`已進入本機房主模式！房號：${code}`, "success");
+                return;
+            }
+            try {
+                // 使用嚴格路徑: /artifacts/{appId}/public/data/{collectionName}
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+                await setDoc(roomRef, {
+                    roomCode: code,
+                    hostUid: currentUser.uid,
+                    status: 'waiting', // waiting | playing | revealed
+                    currentQuestionId: null,
+                    roundStartTime: 0,
+                    revealedBy: null,
+                    createdAt: Date.now()
+                });
+
+                // 寫入預設示範題目
+                const qCol = collection(db, 'artifacts', appId, 'public', 'data', `room_${code}_questions`);
+                for (const dq of DEMO_QUESTIONS) {
+                    await addDoc(qCol, dq);
+                }
+
+                currentRoomCode = code;
+                isHost = true;
+                enterRoomView();
+                showToast(`房間 ${code} 建立成功！已載入示範題目`, "success");
+            } catch (err) {
+                console.error(err);
+                showToast("建立房間失敗，請重試", "error");
+            }
+        };
+
+        // 雙重保險：確保按鈕事件直接綁定
+        const secretBtn = document.getElementById('btn-secret-host');
+        if (secretBtn) {
+            secretBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                window.createRoomAsHost();
+            });
+        }
+
+        // ======================== 玩家加入房間 ========================
+        window.joinRoomAsPlayer = async function(e) {
+            e.preventDefault();
+            if (!currentUser) return showToast("請稍候，正在連線中...", "info");
+
+            const code = document.getElementById('join-room-code').value.trim().toUpperCase();
+            const nickname = document.getElementById('join-nickname').value.trim();
+            const team = document.getElementById('join-team').value.trim() || 'A組';
+
+            if (!code || !nickname) return;
+
+            try {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+                const snap = await getDoc(roomRef);
+                if (!snap.exists()) {
+                    return showToast(`找不到房號「${code}」，請確認是否輸入正確`, "error");
+                }
+
+                currentRoomCode = code;
+                isHost = false;
+                playerProfile = { nickname, team };
+
+                // 寫入玩家資料
+                const playerRef = doc(db, 'artifacts', appId, 'public', 'data', `room_${code}_players`, currentUser.uid);
+                await setDoc(playerRef, {
+                    uid: currentUser.uid,
+                    nickname,
+                    team,
+                    score: 0,
+                    currentAnswer: null,
+                    lastAnsweredQId: null,
+                    updatedAt: Date.now()
+                });
+
+                enterRoomView();
+                showToast(`歡迎 ${nickname} (${team}) 加入房間 ${code}！`, "success");
+            } catch (err) {
+                console.error(err);
+                showToast("加入房間發生錯誤", "error");
+            }
+        };
+
+        // 進入房間畫面並綁定即時監聽
+        function enterRoomView() {
+            document.getElementById('view-landing').classList.add('hidden');
+            document.getElementById('view-room').classList.remove('hidden');
+            document.getElementById('view-room').classList.add('flex');
+
+            document.getElementById('header-room-info').classList.remove('hidden');
+            document.getElementById('header-room-info').classList.add('flex');
+            document.getElementById('header-room-code').textContent = currentRoomCode;
+
+            if (isHost) {
+                document.getElementById('btn-toggle-projector').classList.remove('hidden');
+                document.getElementById('btn-toggle-projector').classList.add('flex');
+                document.getElementById('host-dashboard').classList.remove('hidden');
+                document.getElementById('host-dashboard').classList.add('grid');
+            } else {
+                document.getElementById('btn-toggle-projector').classList.add('hidden');
+                document.getElementById('host-dashboard').classList.add('hidden');
+            }
+
+            bindRoomListeners();
+        }
+
+        // 離開房間
+        window.leaveRoom = function() {
+            if (unsubRoom) unsubRoom();
+            if (unsubQuestions) unsubQuestions();
+            if (unsubPlayers) unsubPlayers();
+            clearInterval(timerInterval);
+
+            currentRoomCode = null;
+            isHost = false;
+            isProjectorMode = false;
+
+            document.getElementById('view-room').classList.add('hidden');
+            document.getElementById('view-room').classList.remove('flex');
+            document.getElementById('view-landing').classList.remove('hidden');
+            document.getElementById('header-room-info').classList.add('hidden');
+            document.getElementById('btn-restore-host').classList.add('hidden');
+        };
+
+        // ======================== Firestore 即時監聽 ========================
+        function bindRoomListeners() {
+            if (!currentUser || !currentRoomCode) return;
+
+            // 1. 監聽房間狀態
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            unsubRoom = onSnapshot(roomRef, (snap) => {
+                if (!snap.exists()) return;
+                roomState = snap.data();
+                renderGameStage();
+            }, (err) => console.error("Room listener error:", err));
+
+            // 2. 監聽題目清單 (RULE 2: 簡單查詢，於 JS 內排序)
+            const qCol = collection(db, 'artifacts', appId, 'public', 'data', `room_${currentRoomCode}_questions`);
+            unsubQuestions = onSnapshot(qCol, (snap) => {
+                const items = [];
+                snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+                items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+                questionsList = items;
+                renderQuestionList();
+                renderGameStage();
+            }, (err) => console.error("Questions listener error:", err));
+
+            // 3. 監聽玩家與分組
+            const pCol = collection(db, 'artifacts', appId, 'public', 'data', `room_${currentRoomCode}_players`);
+            unsubPlayers = onSnapshot(pCol, (snap) => {
+                const items = [];
+                snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+                items.sort((a, b) => (b.score || 0) - (a.score || 0));
+                playersList = items;
+                document.getElementById('lobby-player-count').textContent = playersList.length;
+                renderLeaderboardAndTeams();
+            }, (err) => console.error("Players listener error:", err));
+        }
+
+        // ======================== 渲染主遊戲舞台與 5 秒倒數 ========================
+        function renderGameStage() {
+            if (!roomState) return;
+            const waitingEl = document.getElementById('waiting-placeholder');
+            const activeEl = document.getElementById('active-question-content');
+            const statusBadge = document.getElementById('status-badge');
+            const qCounter = document.getElementById('q-counter');
+            const timerWrap = document.getElementById('timer-display-wrap');
+            const timerBarBg = document.getElementById('timer-bar-bg');
+            const stageHostCtrl = document.getElementById('stage-host-controls');
+            const revealBox = document.getElementById('reveal-summary-box');
+
+            const currentIdx = questionsList.findIndex(q => q.id === roomState.currentQuestionId);
+            const currentQ = currentIdx >= 0 ? questionsList[currentIdx] : null;
+
+            qCounter.textContent = currentQ 
+                ? `第 ${currentIdx + 1} / ${questionsList.length} 題` 
+                : `共 ${questionsList.length} 題`;
+
+            if (roomState.status === 'waiting' || !currentQ) {
+                waitingEl.classList.remove('hidden');
+                activeEl.classList.add('hidden');
+                timerWrap.classList.add('hidden');
+                timerBarBg.classList.add('hidden');
+                stageHostCtrl.classList.add('hidden');
+                revealBox.classList.add('hidden');
+                clearInterval(timerInterval);
+                statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-slate-700 text-slate-200 flex items-center gap-1.5";
+                statusBadge.innerHTML = `<i class="fa-solid fa-hourglass-start"></i> 等候房主出題`;
+                return;
+            }
+
+            // 顯示題目畫面
+            waitingEl.classList.add('hidden');
+            activeEl.classList.remove('hidden');
+
+            document.getElementById('display-q-title').textContent = currentQ.title || "限時猜MV！請搶答";
+            document.getElementById('display-q-img').src = currentQ.imageUrl || "https://placehold.co/800x450/131326/a855f7?text=MV+%E5%9C%96%E7%89%87";
+
+            // 音樂播放器更新
+            const audioEl = document.getElementById('game-audio');
+            if (currentQ.audioUrl) {
+                audioEl.classList.remove('hidden');
+                if (audioEl.getAttribute('data-src') !== currentQ.audioUrl) {
+                    audioEl.src = currentQ.audioUrl;
+                    audioEl.setAttribute('data-src', currentQ.audioUrl);
+                }
+                if (roomState.status === 'playing' && lastPlayedQuestionId !== currentQ.id) {
+                    lastPlayedQuestionId = currentQ.id;
+                    audioEl.currentTime = 0;
+                    audioEl.play().catch(() => {});
+                }
+            } else {
+                audioEl.classList.add('hidden');
+            }
+
+            // 房主快捷按鈕顯示條件
+            if (isHost && !isProjectorMode) {
+                stageHostCtrl.classList.remove('hidden');
+                stageHostCtrl.classList.add('flex');
+            } else {
+                stageHostCtrl.classList.add('hidden');
+            }
+
+            // 判斷目前狀態：playing 或 revealed
+            if (roomState.status === 'playing') {
+                statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-pink-500/20 border border-pink-400/50 text-pink-300 flex items-center gap-1.5 animate-pulse";
+                statusBadge.innerHTML = `<i class="fa-solid fa-bolt"></i> 5秒限時搶答中！`;
+                timerWrap.classList.remove('hidden');
+                timerWrap.classList.add('flex');
+                timerBarBg.classList.remove('hidden');
+                revealBox.classList.add('hidden');
+                startCountdownTimer(roomState.roundStartTime);
+            } else if (roomState.status === 'revealed') {
+                clearInterval(timerInterval);
+                statusBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 flex items-center gap-1.5";
+                statusBadge.innerHTML = `<i class="fa-solid fa-lightbulb"></i> 已同步亮燈揭曉！`;
+                timerWrap.classList.add('hidden');
+                timerBarBg.classList.add('hidden');
+                revealBox.classList.remove('hidden');
+
+                const labels = ['A', 'B', 'C', 'D'];
+                const ansLabel = labels[currentQ.correctIndex] || 'A';
+                const ansText = currentQ.options[currentQ.correctIndex] || '';
+                document.getElementById('reveal-summary-text').textContent = 
+                    `🎉 正確答案：【${ansLabel}】 ${ansText}` + (roomState.revealedBy ? ` (由 ${roomState.revealedBy} 觸發亮燈)` : '');
+            }
+
+            renderOptionsGrid(currentQ);
+        }
+
+        // 5 秒倒數計時器
+        function startCountdownTimer(startTime) {
+            clearInterval(timerInterval);
+            const DURATION = 5000;
+            const numEl = document.getElementById('timer-number');
+            const barEl = document.getElementById('timer-bar-fill');
+
+            timerInterval = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                const remaining = Math.max(0, DURATION - elapsed);
+                const pct = (remaining / DURATION) * 100;
+
+                numEl.textContent = (remaining / 1000).toFixed(1);
+                barEl.style.width = `${pct}%`;
+
+                if (remaining <= 0) {
+                    clearInterval(timerInterval);
+                    // 房主端在時間到時自動觸發全場同步亮燈
+                    if (isHost && roomState && roomState.status === 'playing') {
+                        hostRevealNow("時間到");
+                    }
+                }
+            }, 80);
+        }
+
+        // 渲染 A/B/C/D 選項按鈕 (含同步亮燈邏輯)
+        function renderOptionsGrid(currentQ) {
+            const grid = document.getElementById('options-grid');
+            const labels = ['A', 'B', 'C', 'D'];
+            const myPlayer = playersList.find(p => p.uid === currentUser?.uid);
+            const myAns = (myPlayer && myPlayer.lastAnsweredQId === currentQ.id) ? myPlayer.currentAnswer : null;
+
+            grid.innerHTML = currentQ.options.map((optText, idx) => {
+                let extraClass = "bg-slate-900/75 border-white/15 hover:border-purple-400/70 hover:bg-purple-500/15 text-slate-100";
+                let badge = "";
+
+                if (roomState.status === 'revealed') {
+                    if (idx === currentQ.correctIndex) {
+                        extraClass = "option-correct-lit animate-glow";
+                        badge = `<span class="ml-auto bg-emerald-400 text-slate-950 text-xs font-black px-2.5 py-1 rounded-full"><i class="fa-solid fa-check mr-1"></i> 正確答案</span>`;
+                    } else {
+                        extraClass = "option-wrong-dim text-slate-300";
+                    }
+                } else if (myAns === idx) {
+                    extraClass = "option-selected text-white";
+                    badge = `<span class="ml-auto bg-cyan-400/20 border border-cyan-400 text-cyan-200 text-xs font-bold px-2.5 py-0.5 rounded-full">已選擇</span>`;
+                }
+
+                const disabledAttr = (isHost || roomState.status !== 'playing' || myAns !== null) ? 'disabled' : '';
+
+                return `
+                    <button ${disabledAttr} onclick="submitPlayerAnswer(${idx})" 
+                        class="flex items-center gap-3.5 p-4 sm:p-5 rounded-2xl border-2 text-left transition-all duration-300 ${extraClass} ${!disabledAttr ? 'cursor-pointer active:scale-95' : 'cursor-default'}">
+                        <span class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center font-black text-lg shrink-0">
+                            ${labels[idx]}
+                        </span>
+                        <span class="font-bold text-base sm:text-lg leading-snug break-words">${escapeHtml(optText)}</span>
+                        ${badge}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // ======================== 玩家按下選項 -> 全網頁同步亮燈！ ========================
+        window.submitPlayerAnswer = async function(choiceIdx) {
+            if (!currentUser || !currentRoomCode || !roomState || roomState.status !== 'playing') return;
+            const currentQ = questionsList.find(q => q.id === roomState.currentQuestionId);
+            if (!currentQ) return;
+
+            try {
+                const isCorrect = choiceIdx === currentQ.correctIndex;
+                const playerRef = doc(db, 'artifacts', appId, 'public', 'data', `room_${currentRoomCode}_players`, currentUser.uid);
+                const myPlayer = playersList.find(p => p.uid === currentUser.uid);
+                const newScore = (myPlayer?.score || 0) + (isCorrect ? 100 : 0);
+
+                // 寫入玩家作答與得分
+                await updateDoc(playerRef, {
+                    currentAnswer: choiceIdx,
+                    lastAnsweredQId: currentQ.id,
+                    score: newScore,
+                    updatedAt: Date.now()
+                });
+
+                // 核心特色：按下選項的瞬間，全網頁同步亮起正確選項！
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                await updateDoc(roomRef, {
+                    status: 'revealed',
+                    revealedBy: `${playerProfile.nickname} (${playerProfile.team})`
+                });
+
+                showToast(isCorrect ? "答對了！+100 分！" : "可惜答錯了，再接再厲！", isCorrect ? "success" : "info");
+            } catch (err) {
+                console.error(err);
+                showToast("作答傳送失敗", "error");
+            }
+        };
+
+        // ======================== 房主控制：出題 / 揭曉 / 下一題 ========================
+        window.hostStartQuestion = async function(qId) {
+            if (!isHost || !currentRoomCode) return;
+            try {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                await updateDoc(roomRef, {
+                    status: 'playing',
+                    currentQuestionId: qId,
+                    roundStartTime: Date.now(),
+                    revealedBy: null
+                });
+                lastPlayedQuestionId = null;
+                showToast("已開始出題並啟動 5 秒倒數！", "info");
+            } catch (err) {
+                console.error(err);
+            }
+        };
+
+        window.hostRevealNow = async function(reason = "房主提前揭曉") {
+            if (!isHost || !currentRoomCode) return;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            await updateDoc(roomRef, {
+                status: 'revealed',
+                revealedBy: reason
+            });
+        };
+
+        window.hostNextQuestion = async function() {
+            if (!isHost || questionsList.length === 0) return;
+            const idx = questionsList.findIndex(q => q.id === roomState?.currentQuestionId);
+            const nextIdx = (idx + 1) % questionsList.length;
+            await hostStartQuestion(questionsList[nextIdx].id);
+        };
+
+        window.resetAllScores = async function() {
+            if (!isHost) return;
+            for (const p of playersList) {
+                const pRef = doc(db, 'artifacts', appId, 'public', 'data', `room_${currentRoomCode}_players`, p.uid);
+                await updateDoc(pRef, { score: 0, currentAnswer: null, lastAnsweredQId: null });
+            }
+            showToast("已重置所有玩家得分", "success");
+        };
+
+        // ======================== 房主表單：圖片與音訊上傳 / 編輯題目 ========================
+        window.handleImageUpload = function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (file.size > 600 * 1024) {
+                showToast("圖片建議小於 600KB，以利多人即時同步", "error");
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                document.getElementById('q-img-url').value = ev.target.result;
+                const prev = document.getElementById('q-img-preview');
+                prev.src = ev.target.result;
+                prev.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.handleAudioUpload = function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (file.size > 700 * 1024) {
+                showToast("音訊建議小於 700KB (約 10~15 秒片段)，或改貼外部 MP3 網址", "error");
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                document.getElementById('q-audio-url').value = ev.target.result;
+                const prev = document.getElementById('q-audio-preview');
+                prev.src = ev.target.result;
+                prev.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.saveQuestionForm = async function(e) {
+            e.preventDefault();
+            if (!isHost || !currentRoomCode) return;
+
+            const editId = document.getElementById('edit-q-id').value;
+            const correctRadio = document.querySelector('input[name="correctOpt"]:checked');
+            const payload = {
+                title: document.getElementById('q-title').value.trim(),
+                imageUrl: document.getElementById('q-img-url').value.trim(),
+                audioUrl: document.getElementById('q-audio-url').value.trim(),
+                options: [
+                    document.getElementById('q-opt-0').value.trim(),
+                    document.getElementById('q-opt-1').value.trim(),
+                    document.getElementById('q-opt-2').value.trim(),
+                    document.getElementById('q-opt-3').value.trim()
+                ],
+                correctIndex: parseInt(correctRadio ? correctRadio.value : '0', 10),
+                order: editId ? (questionsList.find(q => q.id === editId)?.order ?? questionsList.length) : questionsList.length
+            };
+
+            try {
+                if (editId) {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', `room_${currentRoomCode}_questions`, editId);
+                    await updateDoc(ref, payload);
+                    showToast("題目已更新！", "success");
+                } else {
+                    const qCol = collection(db, 'artifacts', appId, 'public', 'data', `room_${currentRoomCode}_questions`);
+                    await addDoc(qCol, payload);
+                    showToast("已新增題目至清單！", "success");
+                }
+                resetQuestionForm();
+            } catch (err) {
+                console.error(err);
+                showToast("儲存失敗（檔案可能過大）", "error");
+            }
+        };
+
+        window.editQuestion = function(id) {
+            const q = questionsList.find(item => item.id === id);
+            if (!q) return;
+            document.getElementById('form-mode-title').textContent = "編輯題目";
+            document.getElementById('edit-q-id').value = q.id;
+            document.getElementById('q-title').value = q.title || '';
+            document.getElementById('q-img-url').value = q.imageUrl || '';
+            document.getElementById('q-audio-url').value = q.audioUrl || '';
+            q.options.forEach((opt, i) => {
+                document.getElementById(`q-opt-${i}`).value = opt || '';
+            });
+            const radio = document.querySelector(`input[name="correctOpt"][value="${q.correctIndex}"]`);
+            if (radio) radio.checked = true;
+
+            const imgPrev = document.getElementById('q-img-preview');
+            if (q.imageUrl) { imgPrev.src = q.imageUrl; imgPrev.classList.remove('hidden'); }
+            else { imgPrev.classList.add('hidden'); }
+
+            const audPrev = document.getElementById('q-audio-preview');
+            if (q.audioUrl) { audPrev.src = q.audioUrl; audPrev.classList.remove('hidden'); }
+            else { audPrev.classList.add('hidden'); }
+        };
+
+        window.deleteQuestion = async function(id) {
+            if (!isHost) return;
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', `room_${currentRoomCode}_questions`, id);
+            await deleteDoc(ref);
+            showToast("已刪除題目", "info");
+        };
+
+        window.resetQuestionForm = function() {
+            document.getElementById('form-mode-title').textContent = "新增題目";
+            document.getElementById('edit-q-id').value = '';
+            document.getElementById('q-title').value = '';
+            document.getElementById('q-img-url').value = '';
+            document.getElementById('q-audio-url').value = '';
+            for (let i = 0; i < 4; i++) document.getElementById(`q-opt-${i}`).value = '';
+            document.querySelector('input[name="correctOpt"][value="0"]').checked = true;
+            document.getElementById('q-img-preview').classList.add('hidden');
+            document.getElementById('q-audio-preview').classList.add('hidden');
+        };
+
+        // 渲染多列題目清單
+        function renderQuestionList() {
+            const container = document.getElementById('question-list-container');
+            if (questionsList.length === 0) {
+                container.innerHTML = `<p class="text-sm text-slate-500 text-center py-8">目前還沒有題目，請由左側表單新增！</p>`;
+                return;
+            }
+
+            const labels = ['A', 'B', 'C', 'D'];
+            container.innerHTML = questionsList.map((q, idx) => {
+                const isActive = roomState && roomState.currentQuestionId === q.id;
+                return `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl border transition ${isActive ? 'bg-purple-500/20 border-purple-400/60' : 'bg-slate-900/70 border-white/10 hover:border-white/25'}">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center text-xs font-bold shrink-0">${idx + 1}</span>
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold text-white truncate">${escapeHtml(q.title || '無標題題目')}</p>
+                                <p class="text-[11px] text-slate-400 truncate">
+                                    答案：<span class="text-emerald-400 font-bold">${labels[q.correctIndex]}</span> ${escapeHtml(q.options[q.correctIndex] || '')}
+                                    ${q.audioUrl ? ' • <i class="fa-solid fa-music text-pink-400"></i> 含音訊' : ''}
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="hostStartQuestion('${q.id}')" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white text-xs font-bold transition cursor-pointer">
+                                <i class="fa-solid fa-play mr-1"></i> 出題
+                            </button>
+                            <button onclick="editQuestion('${q.id}')" title="編輯" class="p-1.5 rounded-lg bg-slate-800 hover:bg-cyan-500/20 text-cyan-300 transition cursor-pointer">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            <button onclick="deleteQuestion('${q.id}')" title="刪除" class="p-1.5 rounded-lg bg-slate-800 hover:bg-red-500/20 text-red-400 transition cursor-pointer">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 渲染分組統計與個人排行榜
+        function renderLeaderboardAndTeams() {
+            const teamEl = document.getElementById('team-stats-list');
+            const tbody = document.getElementById('player-leaderboard-body');
+
+            if (playersList.length === 0) {
+                teamEl.innerHTML = `<p class="text-xs text-slate-500">等候玩家加入中...</p>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-500">尚無玩家連線</td></tr>`;
+                return;
+            }
+
+            // 分組彙總
+            const teamMap = {};
+            playersList.forEach(p => {
+                const t = p.team || '未分組';
+                if (!teamMap[t]) teamMap[t] = { name: t, score: 0, count: 0 };
+                teamMap[t].score += (p.score || 0);
+                teamMap[t].count += 1;
+            });
+            const teams = Object.values(teamMap).sort((a, b) => b.score - a.score);
+
+            teamEl.innerHTML = teams.map((t, i) => `
+                <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-900/70 border border-white/10">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-full bg-pink-500/20 text-pink-300 text-xs font-bold flex items-center justify-center">${i + 1}</span>
+                        <span class="font-bold text-sm text-white">${escapeHtml(t.name)}</span>
+                        <span class="text-[11px] text-slate-400">(${t.count}人)</span>
+                    </div>
+                    <span class="font-mono font-black text-cyan-300">${t.score} 分</span>
+                </div>
+            `).join('');
+
+            // 個人排行
+            const labels = ['A', 'B', 'C', 'D'];
+            tbody.innerHTML = playersList.map((p, i) => {
+                const answeredCurrent = roomState && roomState.currentQuestionId && p.lastAnsweredQId === roomState.currentQuestionId;
+                const statusHtml = answeredCurrent 
+                    ? `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-check mr-1"></i>已選 ${labels[p.currentAnswer] || ''}</span>`
+                    : `<span class="text-slate-500">作答中...</span>`;
+                return `
+                    <tr class="hover:bg-white/5 transition">
+                        <td class="py-2.5 font-mono text-slate-400">${i + 1}</td>
+                        <td class="py-2.5 font-bold text-white">${escapeHtml(p.nickname)}</td>
+                        <td class="py-2.5"><span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 text-xs">${escapeHtml(p.team)}</span></td>
+                        <td class="py-2.5 text-xs">${statusHtml}</td>
+                        <td class="py-2.5 text-right font-mono font-bold text-amber-300">${p.score || 0}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+    </script>
+</body>
+</html>
